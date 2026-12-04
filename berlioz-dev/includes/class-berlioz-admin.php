@@ -76,7 +76,9 @@ class Berlioz_Admin
                 if (!preg_match('/^bw_[A-Za-z0-9_\-]{8,}$/', $apiKey)) {
                     self::$notices[] = array('warning', __('La clé ne ressemble pas à une clé Berlioz (bw_…) ; elle est enregistrée quand même.', 'berlioz-dev'));
                 }
-                Berlioz_Settings::store_api_key($apiKey);
+                if (!Berlioz_Settings::store_api_key($apiKey)) {
+                    self::$notices[] = array('error', __('Clé API non enregistrée : OpenSSL n’est pas disponible pour la chiffrer.', 'berlioz-dev'));
+                }
             }
             self::$notices[] = array('success', __('Configuration enregistrée.', 'berlioz-dev'));
         }

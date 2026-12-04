@@ -87,13 +87,20 @@ class Berlioz_Settings
         return Berlioz_Crypto::decrypt((string) self::get(self::OPT_API_KEY, ''));
     }
 
+    /** @return bool false si la clé n'a pas pu être chiffrée (rien n'est enregistré) */
     public static function store_api_key($apiKey)
     {
         $apiKey = trim((string) $apiKey);
-        self::set(self::OPT_API_KEY, Berlioz_Crypto::encrypt($apiKey));
+        $stored = Berlioz_Crypto::encrypt($apiKey);
+        if ($apiKey !== '' && $stored === '') {
+            return false;
+        }
+        self::set(self::OPT_API_KEY, $stored);
         // Jeton du capteur navigateur = SHA256 de la clé (non réversible),
         // en clair pour être lu sans déchiffrement à chaque page.
         self::set(self::OPT_BROWSER_TOKEN, $apiKey !== '' ? hash('sha256', $apiKey) : '');
+
+        return true;
     }
 
     public static function browser_token()
@@ -117,7 +124,12 @@ class Berlioz_Settings
             return $existing;
         }
         $secret = bin2hex(Berlioz_Util::random_bytes(32));
-        self::set(self::OPT_CALLBACK_SECRET, Berlioz_Crypto::encrypt($secret));
+        $stored = Berlioz_Crypto::encrypt($secret);
+        if ($stored === '') {
+            // Sans chiffrement, pas de secret : aucune requête entrante acceptée
+            return '';
+        }
+        self::set(self::OPT_CALLBACK_SECRET, $stored);
 
         return $secret;
     }

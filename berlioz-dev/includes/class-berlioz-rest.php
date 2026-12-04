@@ -140,7 +140,8 @@ class Berlioz_Rest
         $result = self::handle(
             (string) $request->get_body(),
             $request->get_header('x_berlioz_timestamp'),
-            $request->get_header('x_berlioz_signature')
+            $request->get_header('x_berlioz_nonce'),
+            $request->get_header('x_berlioz_signature_v2')
         );
         if ($result === null) {
             return (self::$authError !== null) ? self::$authError : self::not_found();
@@ -156,11 +157,16 @@ class Berlioz_Rest
      *
      * @return array|null [statut HTTP, données] ou null pour un refus (404 générique)
      */
-    public static function handle($rawBody, $timestamp, $signature)
+    public static function handle($rawBody, $timestamp, $nonce, $signature)
     {
         // Secret jamais généré ici : sans heartbeat préalable, tout est refusé.
         $secret = Berlioz_Settings::callback_secret();
-        if ($secret === '' || !Berlioz_Auth::verify($timestamp, $signature, $rawBody, $secret)) {
+        if ($secret === '' || !Berlioz_Auth::verify_v2($timestamp, $nonce, $signature, $rawBody, $secret)) {
+            return null;
+        }
+        // Signature valide : le nonce ne doit jamais avoir servi (requête rejouée)
+        $nonces = new Berlioz_Nonce_Store(Berlioz_Util::data_dir('nonces'));
+        if (!$nonces->claim((string) $nonce)) {
             return null;
         }
         $payload = json_decode($rawBody, true);

@@ -58,12 +58,15 @@ class Berlioz_Crypto
         return hash_hmac('sha256', 'berlioz-dev-' . $purpose, self::material(), true);
     }
 
-    /** Chiffre une valeur ; renvoie la valeur préfixée (ou en clair sans OpenSSL). */
+    /**
+     * Chiffre une valeur ; renvoie la valeur préfixée, ou '' si OpenSSL manque :
+     * un secret n'est jamais stocké en clair.
+     */
     public static function encrypt($plain)
     {
         $plain = (string) $plain;
         if ($plain === '' || !function_exists('openssl_encrypt')) {
-            return $plain;
+            return '';
         }
         $methods = function_exists('openssl_get_cipher_methods') ? array_map('strtolower', openssl_get_cipher_methods()) : array();
         if (in_array('aes-256-gcm', $methods, true)) {
@@ -77,7 +80,7 @@ class Berlioz_Crypto
         $iv = Berlioz_Util::random_bytes(16);
         $cipher = openssl_encrypt($plain, 'aes-256-cbc', self::key('enc'), OPENSSL_RAW_DATA, $iv);
         if (!is_string($cipher)) {
-            return $plain;
+            return '';
         }
         $mac = hash_hmac('sha256', $iv . $cipher, self::key('mac'), true);
 

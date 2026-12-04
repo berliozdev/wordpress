@@ -7,6 +7,7 @@ require __DIR__ . '/bootstrap.php';
 berlioz_require('util');
 berlioz_require('auth');
 berlioz_require('crypto');
+berlioz_require('nonce-store');
 
 $secret = str_repeat('ab', 32);
 $body = '{"action":"ping"}';
@@ -62,5 +63,24 @@ $cbc = Berlioz_Crypto::PREFIX_CBC . base64_encode($iv . $mac . $cipher);
 check('repli CBC relu', Berlioz_Crypto::decrypt($cbc) === $plain);
 $badMac = Berlioz_Crypto::PREFIX_CBC . base64_encode($iv . str_repeat("\0", 32) . $cipher);
 check('repli CBC : HMAC faux refusé', Berlioz_Crypto::decrypt($badMac) === '');
+
+/* ---------------- Signature avec nonce (1.1.0) ---------------- */
+
+$nonce = str_repeat('c', 32);
+$sig2 = Berlioz_Auth::compute_signature_v2($ts, $nonce, $body, $secret);
+check('signature avec nonce acceptée', Berlioz_Auth::verify_v2($ts, $nonce, $sig2, $body, $secret, $now));
+check('nonce modifié refusé', !Berlioz_Auth::verify_v2($ts, str_repeat('d', 32), $sig2, $body, $secret, $now));
+check('sans nonce refusé', !Berlioz_Auth::verify_v2($ts, null, $sig2, $body, $secret, $now));
+check('ancienne signature sans nonce refusée', !Berlioz_Auth::verify_v2($ts, $nonce, $sig, $body, $secret, $now));
+check('horodatage hors fenêtre refusé', !Berlioz_Auth::verify_v2($ts, $nonce, $sig2, $body, $secret, $now + 301));
+
+$nonceDir = sys_get_temp_dir() . '/berlioz_wp_nonces_' . bin2hex(random_bytes(4));
+mkdir($nonceDir, 0755, true);
+$store = new Berlioz_Nonce_Store($nonceDir);
+check('premier usage du nonce accepté', $store->claim($nonce, $now));
+check('nonce rejoué refusé', !$store->claim($nonce, $now + 5));
+touch($nonceDir . '/' . $nonce, $now - 1000);
+$store->claim(str_repeat('e', 32), $now);
+check('nonce expiré purgé', !file_exists($nonceDir . '/' . $nonce));
 
 berlioz_finish();

@@ -4,7 +4,7 @@ Tags: maintenance, sauvegarde, sécurité, mises à jour, surveillance
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.2
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -58,6 +58,10 @@ Après chaque correctif ou mise à jour, le connecteur vérifie que la page d'ac
 Les réglages, les informations de connexion notées par le connecteur, la tâche planifiée et le dossier `wp-content/uploads/berlioz-dev/`.
 
 == Changelog ==
+
+= 1.1.0 =
+* Requêtes de la plateforme signées avec un nonce à usage unique : une requête interceptée ne peut pas être rejouée.
+* Clé API et secret de rappel jamais enregistrés en clair : sans OpenSSL, rien n'est enregistré.
 
 = 1.0.0 =
 * Première version : protocole identique au module PrestaShop berliozdev (heartbeat, point d'entrée signé HMAC, export par étapes, correctifs, mises à jour, blocage d'IP, intégrité, opérations d'administration).
