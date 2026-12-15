@@ -39,6 +39,20 @@ check('liste vide : bloc retiré, fichier d\'origine', file_get_contents($root .
 check('redirection vers un domaine étranger', Berlioz_Integrity::external_redirect_host("RewriteRule ^(.*)$ https://spam.example/$1 [R=301,L]", array('monsite.fr')) === 'spam.example');
 check('redirection vers le site lui-même', Berlioz_Integrity::external_redirect_host("Redirect 301 /a https://www.monsite.fr/b", array('monsite.fr')) === null);
 check('hôte calculé ignoré', Berlioz_Integrity::external_redirect_host("RewriteRule ^ https://%{HTTP_HOST}/x", array()) === null);
+check('ErrorDocument externe', Berlioz_Integrity::external_redirect_host("ErrorDocument 404 https://spam.example/", array('monsite.fr')) === 'spam.example');
+
+/* ---------------- Directives dangereuses ---------------- */
+
+$wpRules = "# BEGIN WordPress\n<IfModule mod_rewrite.c>\nRewriteEngine On\nRewriteBase /\nRewriteRule ^index\\.php$ - [L]\nRewriteCond %{REQUEST_FILENAME} !-f\nRewriteCond %{REQUEST_FILENAME} !-d\nRewriteRule . /index.php [L]\n</IfModule>\n# END WordPress\n";
+check('.htaccess de WordPress : rien', Berlioz_Integrity::htaccess_risk($wpRules) === null);
+check('Wordfence', Berlioz_Integrity::htaccess_risk("# Wordfence WAF\n<IfModule mod_php7.c>\nphp_value auto_prepend_file '/home/x/public_html/wordfence-waf.php'\n</IfModule>\n<Files \".user.ini\">\nRequire all denied\n</Files>\n") === null);
+check('cPanel : PHP 8.1 par défaut', Berlioz_Integrity::htaccess_risk("AddHandler application/x-httpd-ea-php81 .php .php8 .phtml\n") === null);
+check('uploads protégés', Berlioz_Integrity::htaccess_risk("<Files *.php>\ndeny from all\n</Files>\n") === null);
+check('robots indésirables bloqués', Berlioz_Integrity::htaccess_risk("RewriteCond %{HTTP_USER_AGENT} (Baiduspider|YandexBot) [NC]\nRewriteRule .* - [F,L]\n") === null);
+check('images exécutées comme du PHP', Berlioz_Integrity::htaccess_risk("AddType application/x-httpd-php .gif\n") === 'php_handler');
+check('SetHandler PHP sur tout le dossier', Berlioz_Integrity::htaccess_risk("SetHandler application/x-httpd-php\n") === 'php_handler');
+check('auto_prepend_file', Berlioz_Integrity::htaccess_risk("php_value auto_prepend_file /tmp/.x.php\n") === 'auto_prepend');
+check('page cachée servie à Google', Berlioz_Integrity::htaccess_risk("RewriteCond %{HTTP_USER_AGENT} googlebot [NC]\nRewriteRule ^(.*)$ wp-content/uploads/s.php?p=$1 [L]\n") === 'cloaking');
 
 /* ---------------- Choix de la version du cœur ---------------- */
 

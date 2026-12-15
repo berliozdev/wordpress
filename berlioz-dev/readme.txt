@@ -4,7 +4,7 @@ Tags: maintenance, sauvegarde, sécurité, mises à jour, surveillance
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.2
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -58,6 +58,9 @@ Après chaque correctif ou mise à jour, le connecteur vérifie que la page d'ac
 Les réglages, les informations de connexion notées par le connecteur, la tâche planifiée et le dossier `wp-content/uploads/berlioz-dev/`.
 
 == Changelog ==
+
+= 1.1.1 =
+* Scan d'intégrité : les directives dangereuses d'un .htaccess sont signalées (fichiers non PHP exécutés comme du PHP, auto_prepend_file, contenu servi aux seuls moteurs de recherche), ainsi qu'un ErrorDocument vers un autre site.
 
 = 1.1.0 =
 * Requêtes de la plateforme signées avec un nonce à usage unique : une requête interceptée ne peut pas être rejouée.

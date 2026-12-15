@@ -6,7 +6,8 @@
  *  1. scan incrémental par date de modification (même contrat que le module
  *     PrestaShop) : fichiers modifiés/créés depuis `since`, avec taille,
  *     sha256 et indicateurs (php_in_writable_dir, suspicious_code:<motif>,
- *     core_file, external_redirect:<hôte>, checksum_mismatch) ;
+ *     core_file, external_redirect:<hôte>, htaccess_risk:<nature>,
+ *     checksum_mismatch) ;
  *  2. sommes de contrôle officielles (bloc `checksums`) :
  *     - cœur : https://api.wordpress.org/core/checksums/1.0/ (md5 de chaque
  *       fichier de la version et de la langue installées) -> fichiers
@@ -62,6 +63,15 @@ class Berlioz_Integrity
 
     /** Fichiers sensibles suivis individuellement (relatifs à ABSPATH). */
     const CORE_FILES = array('index.php', '.htaccess', 'wp-config.php', 'wp-settings.php', 'wp-load.php', 'wp-blog-header.php', '.user.ini', 'php.ini');
+
+    /** Extensions qu'un .htaccess peut confier au moteur PHP sans soupçon. */
+    const PHP_HANDLER_EXTENSIONS = '/^\.?(php\d*|phtml|phar|pht|phps|s?html?)$/i';
+
+    /** Extensions non PHP visées par un bloc <Files> / <FilesMatch>. */
+    const NON_PHP_IN_PATTERN = '/\b(jpe?g|png|gif|webp|ico|bmp|svg|txt|pdf|css|js|log|zip|xml|json)\b/i';
+
+    /** Moteurs de recherche visés par un contenu servi aux seuls robots. */
+    const SEARCH_ENGINES = '/google|bing|yahoo|yandex|baidu|duckduck/i';
 
     const SCAN_EXCLUDES = array(
         'wp-content/cache',
@@ -192,6 +202,10 @@ class Berlioz_Integrity
             if ($host !== null) {
                 $flags[] = 'external_redirect:' . $host;
             }
+            $risk = ($content === false) ? null : self::htaccess_risk($content);
+            if ($risk !== null) {
+                $flags[] = 'htaccess_risk:' . $risk;
+            }
         }
         if ($isPhp || $extension === 'js') {
             $pattern = self::match_suspicious_pattern($abs);
@@ -228,7 +242,7 @@ class Berlioz_Integrity
             $directive = strtolower($tokens[0]);
             if (in_array($directive, array('redirect', 'redirectmatch', 'redirectpermanent', 'redirecttemp'), true)) {
                 $targets = array_slice($tokens, 1);
-            } elseif ($directive === 'rewriterule' && isset($tokens[2])) {
+            } elseif (in_array($directive, array('rewriterule', 'errordocument'), true) && isset($tokens[2])) {
                 $targets = array($tokens[2]);
             } else {
                 continue;
@@ -249,6 +263,82 @@ class Berlioz_Integrity
         }
 
         return null;
+    }
+
+    /**
+     * Directive dangereuse d'un .htaccess, null sinon (méthode pure). WordPress
+     * et les extensions réécrivent ces fichiers sans cesse : seul leur contenu
+     * est un signal.
+     *
+     * - 'php_handler' : AddType / AddHandler qui confie au moteur PHP une
+     *   extension non PHP (.jpg, .txt...), ou SetHandler / ForceType PHP hors
+     *   d'un bloc <Files> / <FilesMatch> limité aux fichiers PHP ;
+     * - 'auto_prepend' : php_value auto_prepend_file / auto_append_file (sauf
+     *   le pare-feu de Wordfence) ;
+     * - 'cloaking' : RewriteCond sur le navigateur ou le site d'origine qui
+     *   vise un moteur de recherche, suivie d'une RewriteRule qui sert autre
+     *   chose au lieu de bloquer.
+     */
+    public static function htaccess_risk($content)
+    {
+        $filesPattern = null;
+        $engineCondition = false;
+        foreach (preg_split('/\r?\n/', (string) $content) as $line) {
+            $line = trim($line);
+            if ($line === '' || $line[0] === '#') {
+                continue;
+            }
+            if (preg_match('#^<Files(?:Match)?\s+(.*)>$#i', $line, $m) === 1) {
+                $filesPattern = $m[1];
+                continue;
+            }
+            if (preg_match('#^</Files(?:Match)?>#i', $line) === 1) {
+                $filesPattern = null;
+                continue;
+            }
+            $tokens = preg_split('/\s+/', $line);
+            $directive = strtolower($tokens[0]);
+            $args = array_slice($tokens, 1);
+            if (in_array($directive, array('addtype', 'addhandler'), true) && isset($args[1])
+                && stripos($args[0], 'php') !== false) {
+                foreach (array_slice($args, 1) as $extension) {
+                    if (preg_match(self::PHP_HANDLER_EXTENSIONS, trim($extension, '"\'')) !== 1) {
+                        return 'php_handler';
+                    }
+                }
+            } elseif (in_array($directive, array('sethandler', 'forcetype'), true) && isset($args[0])
+                && stripos($args[0], 'php') !== false) {
+                if ($filesPattern === null || stripos($filesPattern, 'ph') === false
+                    || preg_match(self::NON_PHP_IN_PATTERN, $filesPattern) === 1) {
+                    return 'php_handler';
+                }
+            } elseif (in_array($directive, array('php_value', 'php_admin_value'), true) && isset($args[1])
+                && in_array(strtolower($args[0]), array('auto_prepend_file', 'auto_append_file'), true)) {
+                $target = strtolower(trim($args[1], '"\''));
+                if ($target !== 'none' && basename($target) !== 'wordfence-waf.php') {
+                    return 'auto_prepend';
+                }
+            } elseif ($directive === 'rewritecond' && isset($args[1])) {
+                if (preg_match('#%\{HTTP_(USER_AGENT|REFERER)\}#i', $args[0]) === 1
+                    && $args[1][0] !== '!' && preg_match(self::SEARCH_ENGINES, $args[1]) === 1) {
+                    $engineCondition = true;
+                }
+            } elseif ($directive === 'rewriterule') {
+                if ($engineCondition && isset($args[1]) && $args[1] !== '-'
+                    && !self::rewrite_blocks(isset($args[2]) ? $args[2] : '')) {
+                    return 'cloaking';
+                }
+                $engineCondition = false;
+            }
+        }
+
+        return null;
+    }
+
+    /** Une RewriteRule qui refuse la requête ([F], [G], R=4xx) ? */
+    private static function rewrite_blocks($flags)
+    {
+        return preg_match('/[\[,]\s*(F|G|forbidden|gone|R=4\d\d)\s*[,\]]/i', $flags) === 1;
     }
 
     private static function normalize_host($host)

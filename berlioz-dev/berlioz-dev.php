@@ -3,7 +3,7 @@
  * Plugin Name:       Berlioz Dev
  * Plugin URI:        https://berlioz.dev
  * Description:       Maintenance de votre site par l'agent IA Tanguy : inventaire, remontée d'erreurs, sauvegardes (code + base) et correctifs avec sauvegarde et retour arrière automatiques.
- * Version:           1.1.0
+ * Version:           1.1.1
  * Requires at least: 5.6
  * Requires PHP:      7.2
  * Author:            Berlioz
@@ -28,7 +28,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BERLIOZ_DEV_VERSION', '1.1.0');
+define('BERLIOZ_DEV_VERSION', '1.1.1');
 define('BERLIOZ_DEV_FILE', __FILE__);
 define('BERLIOZ_DEV_DIR', __DIR__);
 
